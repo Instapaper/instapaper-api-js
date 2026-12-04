@@ -22,6 +22,14 @@ describe('package exports', () => {
         'VERSION',
       ].sort(),
     );
-    expect(sdk.BookmarkCategory).toEqual({ Article: 0, Email: 1, Video: 2, PDF: 3, Social: 4 });
+    expect(sdk.BookmarkCategory).toEqual({
+      Article: 0,
+      Email: 1,
+      Video: 2,
+      PDF: 3,
+      Social: 4,
+      Text: 5,
+      Markdown: 6,
+    });
   });
 });

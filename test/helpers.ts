@@ -38,8 +38,9 @@ export function parsedUrl(call: RecordedCall | undefined): URL {
 }
 
 export function jsonBody(call: RecordedCall | undefined): unknown {
-  if (!call?.init.body) throw new Error('Request had no body');
-  return JSON.parse(call.init.body);
+  const body = call?.init.body;
+  if (typeof body !== 'string') throw new Error('Request had no JSON body');
+  return JSON.parse(body);
 }
 
 export function tag(overrides: Partial<Tag> = {}): Tag {
