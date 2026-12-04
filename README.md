@@ -83,6 +83,10 @@ await client.bookmarks.list({ tag: 'Recipes' });
 await client.bookmarks.save({ url: 'https://example.com/article', folderId: 99 });
 await client.bookmarks.save({ privateSource: 'Acme Reader', content: '<p>...</p>' });
 
+// Upload a plain text or Markdown file (Premium accounts only). The type comes
+// from the filename, so use .txt, .md or .markdown, or set contentType.
+await client.bookmarks.upload({ content: '# Meeting notes', filename: 'notes.md', tags: ['Work'] });
+
 // Update title, description, or reading progress (0 to 1)
 await client.bookmarks.update(12345, { progress: 0.42 });
 

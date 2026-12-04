@@ -18,6 +18,8 @@ export const BookmarkCategory = {
   Video: 2,
   PDF: 3,
   Social: 4,
+  Text: 5,
+  Markdown: 6,
 } as const;
 
 export type BookmarkCategory = (typeof BookmarkCategory)[keyof typeof BookmarkCategory];

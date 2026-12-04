@@ -251,6 +251,116 @@ describe('bookmarks', () => {
     });
   });
 
+  describe('upload', () => {
+    function filePart(call: { init: { body?: unknown } } | undefined): File {
+      const form = call?.init.body;
+      if (!(form instanceof FormData)) throw new Error('Request body was not FormData');
+      const file = form.get('file');
+      if (!(file instanceof Blob)) throw new Error('No file part');
+      return file as File;
+    }
+
+    it('posts a multipart form with the file and options', async () => {
+      const { client, calls } = setup(jsonResponse(200, bookmark({ url: null, category: 6 })));
+      const saved = await client.bookmarks.upload({
+        content: '# Notes',
+        filename: 'notes.md',
+        folderId: 99,
+        archived: true,
+        tags: ['Work'],
+      });
+
+      expect(saved.category).toBe(6);
+      expect(calls[0]!.init.method).toBe('POST');
+      expect(parsedUrl(calls[0]).pathname).toBe('/api/2/bookmarks/upload');
+      // fetch sets the multipart Content-Type and boundary itself.
+      expect(calls[0]!.init.headers['Content-Type']).toBeUndefined();
+      expect(calls[0]!.init.headers.Authorization).toBe('Bearer tok');
+
+      const file = filePart(calls[0]);
+      expect(file.name).toBe('notes.md');
+      expect(file.type).toBe('text/markdown');
+      expect(await file.text()).toBe('# Notes');
+      const form = calls[0]!.init.body as FormData;
+      expect(form.get('folder_id')).toBe('99');
+      expect(form.get('archived')).toBe('1');
+      expect(JSON.parse(form.get('tags') as string)).toEqual([{ name: 'Work' }]);
+    });
+
+    it('sends only the file when no options are set', async () => {
+      const { client, calls } = setup(jsonResponse(200, bookmark()));
+      await client.bookmarks.upload({ content: 'Hello', filename: 'hello.txt' });
+      const form = calls[0]!.init.body as FormData;
+      for (const field of ['folder_id', 'archived', 'tags']) expect(form.has(field)).toBe(false);
+      expect(filePart(calls[0]).type).toBe('text/plain');
+    });
+
+    it('infers the type from the extension, case-insensitively', async () => {
+      const { client, calls } = setup(jsonResponse(200, bookmark()), jsonResponse(200, bookmark()));
+      await client.bookmarks.upload({ content: 'x', filename: 'README.MARKDOWN' });
+      await client.bookmarks.upload({ content: 'x', filename: 'a.b/notes.TXT' });
+      expect(filePart(calls[0]).type).toBe('text/markdown');
+      expect(filePart(calls[1]).type).toBe('text/plain');
+    });
+
+    it('accepts bytes and an explicit contentType', async () => {
+      const { client, calls } = setup(jsonResponse(200, bookmark()));
+      await client.bookmarks.upload({
+        content: new TextEncoder().encode('# Bytes'),
+        filename: 'export',
+        contentType: 'text/markdown',
+      });
+      expect(filePart(calls[0]).type).toBe('text/markdown');
+      expect(await filePart(calls[0]).text()).toBe('# Bytes');
+    });
+
+    it("uses a Blob's type and a File's name", async () => {
+      const { client, calls } = setup(jsonResponse(200, bookmark()), jsonResponse(200, bookmark()));
+      await client.bookmarks.upload({
+        content: new Blob(['# Blob'], { type: 'text/x-markdown; charset=utf-8' }),
+        filename: 'from-blob',
+      });
+      const named = Object.assign(new Blob(['Hi'], { type: 'text/plain' }), { name: 'named.txt' });
+      await client.bookmarks.upload({ content: named });
+      expect(filePart(calls[0]).type).toBe('text/markdown');
+      expect(filePart(calls[1]).name).toBe('named.txt');
+    });
+
+    it('rejects files it can tell are not text or Markdown', async () => {
+      const { client, fetch } = setup();
+      await expect(client.bookmarks.upload({ content: 'x' })).rejects.toThrow(/needs a filename/);
+      await expect(client.bookmarks.upload({ content: 'x', filename: 'doc.pdf' })).rejects.toThrow(
+        /Only plain text and Markdown/,
+      );
+      await expect(
+        client.bookmarks.upload({
+          content: new Blob(['%PDF'], { type: 'application/pdf' }),
+          filename: 'doc',
+        }),
+      ).rejects.toThrow(/Only plain text and Markdown/);
+      await expect(
+        client.bookmarks.upload({
+          content: 'x',
+          filename: 'doc.md',
+          contentType: 'application/pdf' as 'text/plain',
+        }),
+      ).rejects.toThrow(/contentType must be one of/);
+      await expect(
+        client.bookmarks.upload({ content: 'x', filename: 'a.md', folderId: 0 }),
+      ).rejects.toThrow(/positive integer/);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('surfaces Premium and validation errors from the API', async () => {
+      const { client } = setup(
+        jsonResponse(403, { error: { code: 403, message: 'Premium account required' } }),
+      );
+      await expect(
+        client.bookmarks.upload({ content: 'x', filename: 'a.md' }),
+      ).rejects.toMatchObject({ name: 'PermissionDeniedError', status: 403 });
+    });
+  });
+
   describe('update', () => {
     it('updates title and description', async () => {
       const { client, calls } = setup(jsonResponse(200, bookmark({ title: 'New' })));

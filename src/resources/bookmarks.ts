@@ -56,6 +56,23 @@ export interface SaveBookmarkOptions {
   privateSource?: string;
 }
 
+/** The file types `upload` accepts. */
+export type UploadContentType = 'text/plain' | 'text/markdown';
+
+export interface UploadBookmarkOptions {
+  /** The file's text or bytes, or a `Blob` or `File`. Up to 5 MB. */
+  content: string | Uint8Array | ArrayBuffer | Blob;
+  /** Ending in `.txt`, `.md` or `.markdown`. Defaults to a `File`'s own name. */
+  filename?: string;
+  /** Inferred from the filename, or from a `Blob`'s type, when omitted. */
+  contentType?: UploadContentType;
+  folderId?: number;
+  /** Save directly to the archive. Ignored when `folderId` is set. */
+  archived?: boolean;
+  /** Tag names. Tags that don't exist yet are created. */
+  tags?: string[];
+}
+
 export interface UpdateBookmarkOptions {
   title?: string;
   description?: string;
@@ -86,7 +103,7 @@ export interface ParseOptions {
 const MAX_PAGE_SIZE = 500;
 const SECTIONS: readonly BookmarkSection[] = ['home', 'archive', 'liked', 'folder', 'tag'];
 
-/** List, save, update, move, like, tag, delete, and parse bookmarks. */
+/** List, save, upload, update, move, like, tag, delete, and parse bookmarks. */
 export class Bookmarks {
   constructor(private readonly api: ApiClient) {}
 
@@ -185,6 +202,38 @@ export class Bookmarks {
         private_source: options.privateSource,
       }),
     });
+  }
+
+  /**
+   * Save a plain text or Markdown file. Requires a Premium account. Uploading
+   * a file the account already has returns the existing bookmark.
+   */
+  async upload(options: UploadBookmarkOptions): Promise<Bookmark> {
+    const { content } = options;
+    const filename = options.filename ?? fileName(content);
+    if (!filename) throw new TypeError('upload needs a filename');
+    const contentType = options.contentType ?? uploadContentType(filename, content);
+    if (!contentType) {
+      throw new TypeError(
+        'Only plain text and Markdown files can be uploaded. Use a .txt, .md or .markdown filename, or set contentType.',
+      );
+    }
+    if (!UPLOAD_CONTENT_TYPES.includes(contentType)) {
+      throw new TypeError(`contentType must be one of: ${UPLOAD_CONTENT_TYPES.join(', ')}`);
+    }
+
+    const form = new FormData();
+    const blob =
+      content instanceof Blob
+        ? content.slice(0, content.size, contentType)
+        : new Blob([content as BlobPart], { type: contentType });
+    form.append('file', blob, filename);
+    if (options.folderId !== undefined) form.append('folder_id', String(id(options.folderId)));
+    if (options.archived !== undefined) form.append('archived', options.archived ? '1' : '0');
+    if (options.tags !== undefined) {
+      form.append('tags', JSON.stringify(options.tags.map((name) => ({ name }))));
+    }
+    return this.api.request<Bookmark>('POST', '/bookmarks/upload', { form });
   }
 
   /** Change a bookmark's title, description, or reading progress. */
@@ -315,6 +364,29 @@ function checkSection(options: { section?: string; folderId?: number; tag?: stri
   if (tag !== undefined && section !== 'tag') {
     throw new TypeError(`tag can't be used with section "${section}"`);
   }
+}
+
+const UPLOAD_CONTENT_TYPES: readonly UploadContentType[] = ['text/plain', 'text/markdown'];
+
+function fileName(content: UploadBookmarkOptions['content']): string | undefined {
+  // `File` isn't a global before Node 20, so check for the property instead.
+  const name = (content as { name?: unknown }).name;
+  return typeof name === 'string' && name !== '' ? name : undefined;
+}
+
+function uploadContentType(
+  filename: string,
+  content: UploadBookmarkOptions['content'],
+): UploadContentType | undefined {
+  const extension = /\.([^./\\]+)$/.exec(filename)?.[1]?.toLowerCase();
+  if (extension === 'md' || extension === 'markdown') return 'text/markdown';
+  if (extension === 'txt') return 'text/plain';
+  if (content instanceof Blob) {
+    const type = content.type.split(';')[0]?.trim().toLowerCase();
+    if (type === 'text/x-markdown') return 'text/markdown';
+    if (UPLOAD_CONTENT_TYPES.includes(type as UploadContentType)) return type as UploadContentType;
+  }
+  return undefined;
 }
 
 function isPositiveInteger(value: unknown): value is number {
