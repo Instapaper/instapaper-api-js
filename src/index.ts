@@ -41,6 +41,8 @@ export type {
   SyncOptions,
   UpdateBookmarkOptions,
   UpdateTagsOptions,
+  UploadBookmarkOptions,
+  UploadContentType,
   Bookmarks,
 } from './resources/bookmarks';
 export type { Folders, FolderPosition } from './resources/folders';

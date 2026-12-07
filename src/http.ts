@@ -8,7 +8,8 @@ export const DEFAULT_TIMEOUT = 30_000;
 export interface FetchInit {
   method: string;
   headers: Record<string, string>;
-  body?: string;
+  /** A JSON string, or `FormData` for file uploads. */
+  body?: string | FormData;
   signal?: AbortSignal;
   /** Always `manual`, so credentials are never resent to wherever a redirect points. */
   redirect: 'manual';
@@ -37,7 +38,7 @@ export interface TransportOptions {
 interface SendOptions {
   query?: Record<string, QueryValue>;
   headers?: Record<string, string>;
-  body?: string;
+  body?: string | FormData;
 }
 
 interface RawResponse {
@@ -127,6 +128,8 @@ export function parseBody(text: string): unknown {
 export interface RequestOptions {
   query?: Record<string, QueryValue>;
   json?: unknown;
+  /** A multipart body. `fetch` sets the Content-Type, with its boundary. */
+  form?: FormData;
   /** Whether a successful response must be a JSON object. `false` for empty-body endpoints. */
   expectJson?: boolean;
 }
@@ -140,8 +143,10 @@ export class ApiClient {
 
   async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
     const headers: Record<string, string> = { Authorization: `Bearer ${this.accessToken}` };
-    let body: string | undefined;
-    if (options.json !== undefined) {
+    let body: string | FormData | undefined;
+    if (options.form !== undefined) {
+      body = options.form;
+    } else if (options.json !== undefined) {
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(options.json);
     }

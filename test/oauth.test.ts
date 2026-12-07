@@ -54,7 +54,7 @@ describe('OAuth', () => {
     expect(calls[0]!.init.headers['Content-Type']).toBe('application/x-www-form-urlencoded');
     expect(calls[0]!.init.headers.Authorization).toBeUndefined();
     expect(calls[0]!.init.redirect).toBe('manual');
-    expect(Object.fromEntries(new URLSearchParams(calls[0]!.init.body))).toEqual({
+    expect(Object.fromEntries(new URLSearchParams(calls[0]!.init.body as string))).toEqual({
       client_id: 'client-key',
       client_secret: 'client-secret',
       redirect_uri: 'https://app.example.com/callback',
